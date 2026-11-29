@@ -4,6 +4,7 @@
  * stop for the human. Everything here is clearly simulated; nothing phones home. */
 
 import { useStore, type Agent, type StationKind, type StatusKind, type Task } from './store';
+import { maybeRealThought, isFreeAgent } from '@/ai/freeAgent';
 
 const STATION_BY_TOOL: Record<string, StationKind> = {
   Read: 'shelf', Edit: 'shelf', Write: 'shelf', Grep: 'shelf', Glob: 'shelf',
@@ -183,13 +184,24 @@ function stepAgent() {
         station: STATION_BY_TOOL[tool.tool] ?? 'desk'
       });
       st.pushLine(agent.id, { text: tool.lines[0], kind: 'cmd' });
+      const free = isFreeAgent(agent);
       setTimeout(() => {
-        const s2 = useStore.getState();
-        const a2 = s2.agents.find((x) => x.id === agent.id);
-        if (!a2 || a2.status !== 'working') return;
-        for (const l of tool.lines.slice(1)) s2.pushLine(a2.id, { text: l, kind: 'out' });
-        s2.pushLine(a2.id, { text: tool.thought, kind: 'thought' });
-        s2.patchAgent(a2.id, { tokens: a2.tokens + between(400, 3200) });
+        void (async () => {
+          const s2 = useStore.getState();
+          const a2 = s2.agents.find((x) => x.id === agent.id);
+          if (!a2 || a2.status !== 'working') return;
+          for (const l of tool.lines.slice(1)) s2.pushLine(a2.id, { text: l, kind: 'out' });
+          // Free AI agents think out loud with a REAL routed model reply; the
+          // mock thought is only the fallback when every provider is cooling.
+          let thought = tool.thought;
+          if (free) {
+            const real = await maybeRealThought(a2, tool.what);
+            if (real) thought = real;
+          }
+          const s3 = useStore.getState();
+          s3.pushLine(a2.id, { text: thought, kind: 'thought' });
+          s3.patchAgent(a2.id, { tokens: a2.tokens + between(400, 3200) });
+        })();
       }, between(700, 1400));
       break;
     }

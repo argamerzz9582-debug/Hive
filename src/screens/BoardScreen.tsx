@@ -177,7 +177,7 @@ export function BoardScreen() {
       )}
 
       <div className="board-foot">
-        {agents.length} agents · {tasks.length} cards · local-first
+        {tasks.length} cards · {asks.length} waiting on you
       </div>
     </div>
   );

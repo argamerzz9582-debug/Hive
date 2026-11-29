@@ -17,7 +17,7 @@ export function FloorScreen({ onOpenAgent }: { onOpenAgent: (id: string) => void
           <div className="floor-head-title">{en.floor.title}</div>
           <div className="floor-head-sub">{hiveName} · {agents.length} on the floor</div>
         </div>
-        <div className="floor-head-hint">{en.floor.hint}</div>
+        <div className="floor-head-hint">drag · pinch · tap</div>
       </div>
 
       <OfficeCanvas />

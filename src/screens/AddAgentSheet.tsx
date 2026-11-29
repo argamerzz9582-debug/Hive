@@ -4,6 +4,7 @@ import { PixelButton } from '@/components/PixelButton';
 import { SpritePortrait } from '@/components/SpritePortrait';
 import { useStore, ENGINES } from '@/store/store';
 import { OFFICE_CAST } from '@/scene/office/castRoster';
+import { modelLabel, FREE_ENGINE } from '@/ai/freeAgent';
 import { en } from '@/i18n/strings';
 import type { OfficeCharacterName } from '@/scene/office/castRoster';
 
@@ -99,6 +100,9 @@ export function AddAgentSheet({
             </button>
           ))}
         </div>
+        {engineId === FREE_ENGINE && (
+          <p className="free-hint">keyless · anonymous · rate limit par auto-shift</p>
+        )}
       </div>
 
       <div className="form-field">
@@ -111,10 +115,13 @@ export function AddAgentSheet({
               className={`chip-btn${model === m ? ' on' : ''}`}
               onClick={() => setModel(m)}
             >
-              {m}
+              {modelLabel(m)}
             </button>
           ))}
         </div>
+        {engineId === FREE_ENGINE && (
+          <p className="free-hint">auto = best free route · pin = provider pehle, phir failover</p>
+        )}
       </div>
 
       <div className="form-field">

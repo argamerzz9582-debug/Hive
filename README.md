@@ -18,7 +18,12 @@ plain words. **Michael**, the orchestrator, runs the floor. You watch the office
 you can watch — on a phone.
 
 - **Same concept** — office floor with walking avatars, task board, Ask Me
-  queue, shared memory, 12 engines, procedural cast.
+  queue, shared memory, engines, procedural cast.
+- **Free anonymous model routing** — a keyless `Free AI · anon` engine that
+  fails over across free providers (Pollinations, AI Horde, Kilo, Kepler,
+  Puter…): every agent keeps **its own model** (auto or a pinned provider) and
+  the router **auto-shiftes on rate limits** — live provider health in
+  Settings → FREE ROUTING.
 - **Same assets** — the LimeZu office tilesets, `office.tmj` map, the exact
   procedural character portraits (`portraitArt.ts`), Press Start 2P / Inter /
   JetBrains Mono, the whole cream-and-ink token system incl. dark mode.
@@ -34,15 +39,16 @@ you can watch — on a phone.
 | **Team** | Roster cards → agent detail with streaming terminal + command composer. |
 | **Board** | Command Center: kanban (to do / doing / blocked / done), **Ask Me**, activity feed. |
 | **Memory** | The hive's shared, searchable memory. |
-| **Settings** | Appearance (light/dark, season), engine readiness, API keys, credits. |
+| **Settings** | FREE ROUTING (auto-shift + live provider health), appearance, engines, credits. |
 
 > **Note on the runtime:** the desktop app drives real CLI processes via
-> `node-pty` + tmux. Android has no desktop process tree, so v0.1 ships a
-> faithful **simulation** of the office (agents plan → use tools → report →
-> occasionally stop for you) with on-device persistence. The UI contract is the
-> same one the desktop app uses; swapping the simulation for a real backend is
-> the natural next step. See [`docs/REA_ANALYSIS.md`](docs/REA_ANALYSIS.md) for
-> how REA mapped the desktop architecture for this rebuild.
+> `node-pty` + tmux. Android has no desktop process tree, so the office runs a
+> faithful **simulation** (agents plan → use tools → report → occasionally stop
+> for you) with on-device persistence — and agents hired on the
+> **Free AI · anon** engine make **real, keyless LLM calls** through the
+> failover router whenever the device is online. See
+> [`docs/REA_ANALYSIS.md`](docs/REA_ANALYSIS.md) for how REA mapped the desktop
+> architecture for this rebuild.
 
 ## Run it
 
@@ -89,6 +95,7 @@ src/
 ├── scene/office/  # ported procedural cast: portraitArt, castRoster, costumes
 ├── floor/         # Canvas2D Tiled renderer + walking engine (new for mobile)
 ├── store/         # zustand store + office simulation + localStorage
+├── ai/            # free anonymous router (failover, cooldowns) + engine glue
 ├── screens/       # Floor, Team, Agent detail, Board, Memory, Settings, Hire
 ├── components/    # PixelPanel/PixelButton/Icon (ported) + mobile shell parts
 └── i18n/          # English copy in the Munder Difflin voice

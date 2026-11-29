@@ -2,13 +2,16 @@ import { useState } from 'react';
 import { SpritePortrait } from '@/components/SpritePortrait';
 import { PixelBadge } from '@/components/PixelBadge';
 import { PixelButton } from '@/components/PixelButton';
+import { Sheet } from '@/components/Sheet';
 import { TerminalView } from '@/components/TerminalView';
-import { useStore, type Agent } from '@/store/store';
+import { useStore, ENGINES, type Agent } from '@/store/store';
+import { isFreeAgent, modelLabel, routeIntoTerminal, buildMessages } from '@/ai/freeAgent';
 import { en } from '@/i18n/strings';
 
 type DetailTab = 'terminal' | 'activity';
 
-/** One agent up close: identity, terminal stream, and the command composer. */
+/** One agent up close: identity, terminal stream, command composer, and the
+ *  model switcher — every agent owns its model. */
 export function AgentDetailScreen({
   agent,
   onBack
@@ -18,18 +21,51 @@ export function AgentDetailScreen({
 }) {
   const [tab, setTab] = useState<DetailTab>('terminal');
   const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [modelOpen, setModelOpen] = useState(false);
   const pushLine = useStore((s) => s.pushLine);
   const patchAgent = useStore((s) => s.patchAgent);
   const fire = useStore((s) => s.fire);
   const activity = useStore((s) => s.activity);
   const toast = useStore((s) => s.toast);
+  const autoShift = useStore((s) => s.settings.autoShift);
+
+  const free = isFreeAgent(agent);
+  const engine = ENGINES.find((e) => e.id === agent.engine);
 
   const send = () => {
     const text = draft.trim();
-    if (!text) return;
+    if (!text || busy) return;
     pushLine(agent.id, { text: `› ${text}`, kind: 'cmd' });
     setDraft('');
     patchAgent(agent.id, { status: 'thinking', action: 'reading your message', station: 'board' });
+
+    if (free) {
+      setBusy(true);
+      void (async () => {
+        const out = await routeIntoTerminal(
+          agent,
+          buildMessages(agent, text),
+          (line) => pushLine(agent.id, line),
+          autoShift
+        );
+        if (out.ok) {
+          pushLine(agent.id, { text: out.result.text, kind: 'out' });
+          const cur = useStore.getState().agents.find((a) => a.id === agent.id);
+          patchAgent(agent.id, { tokens: (cur?.tokens ?? 0) + Math.ceil(out.result.text.length / 4) });
+        } else {
+          pushLine(agent.id, { text: `! free route unavailable — ${out.error}`, kind: 'err' });
+          pushLine(agent.id, {
+            text: '● Got it — I will pick this up as soon as a route recovers.',
+            kind: 'thought'
+          });
+        }
+        patchAgent(agent.id, { status: 'idle', action: 'at desk', station: 'desk' });
+        setBusy(false);
+      })();
+      return;
+    }
+
     setTimeout(() => {
       pushLine(agent.id, {
         text: '● On it — folding this into the current work.',
@@ -41,6 +77,13 @@ export function AgentDetailScreen({
       pushLine(agent.id, { text: '✓ done — replied above.', kind: 'out' });
       patchAgent(agent.id, { status: 'idle', action: 'at desk', station: 'desk' });
     }, 3200);
+  };
+
+  const pickModel = (m: string) => {
+    patchAgent(agent.id, { model: m });
+    setModelOpen(false);
+    pushLine(agent.id, { text: `⚙ model → ${modelLabel(m)}`, kind: 'sys' });
+    toast(`${agent.name} → ${modelLabel(m)}`, 'info');
   };
 
   return (
@@ -60,10 +103,24 @@ export function AgentDetailScreen({
       </header>
 
       <div className="detail-stats">
-        <span><b>{en.team.engine}</b> {agent.engine}</span>
-        <span><b>{en.team.model}</b> {agent.model}</span>
-        <span><b>tokens</b> {agent.tokens.toLocaleString('en-US')}</span>
-        <span><b>doing</b> {agent.action}</span>
+        <span>
+          <b>{en.team.engine}</b> {engine?.label ?? agent.engine}
+        </span>
+        <button type="button" className="stat-chip" onClick={() => setModelOpen(true)}>
+          <b>{en.team.model}</b> {modelLabel(agent.model)} <i className="stat-edit">change</i>
+        </button>
+        <span>
+          <b>tokens</b> {agent.tokens.toLocaleString('en-US')}
+        </span>
+        <span>
+          <b>doing</b> {agent.action}
+        </span>
+        {free && (
+          <span className="stat-wide route-note">
+            <b>route</b> anon · keyless
+            <i>{autoShift ? 'auto-shift ON' : 'auto-shift OFF'}</i>
+          </span>
+        )}
       </div>
 
       <div className="tab-bar" role="tablist">
@@ -94,15 +151,16 @@ export function AgentDetailScreen({
             <input
               className="composer-input"
               value={draft}
-              placeholder={en.agent.send}
+              placeholder={free ? `Ask ${agent.name} (free route)…` : en.agent.send}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') send();
               }}
               enterKeyHint="send"
+              disabled={busy}
             />
-            <PixelButton size="md" onClick={send} disabled={!draft.trim()}>
-              SEND
+            <PixelButton size="md" onClick={send} disabled={!draft.trim() || busy}>
+              {busy ? '…' : 'SEND'}
             </PixelButton>
           </div>
           <div className="detail-actions">
@@ -142,6 +200,42 @@ export function AgentDetailScreen({
           ))}
         </div>
       )}
+
+      {/* Own-model switcher: every hired agent owns its model. */}
+      <Sheet open={modelOpen} title={`${agent.name.toUpperCase()} · MODEL`} onClose={() => setModelOpen(false)}>
+        <div className="form-field">
+          <label className="form-label">ENGINE</label>
+          <div className="chip-grid">
+            {(engine ? [engine] : []).map((e) => (
+              <span key={e.id} className="chip-btn on">
+                {e.label}
+              </span>
+            ))}
+          </div>
+        </div>
+        <div className="form-field">
+          <label className="form-label">MODEL</label>
+          <div className="chip-grid">
+            {(engine?.models ?? [agent.model]).map((m) => (
+              <button
+                key={m}
+                type="button"
+                className={`chip-btn${agent.model === m ? ' on' : ''}`}
+                onClick={() => pickModel(m)}
+              >
+                {modelLabel(m)}
+              </button>
+            ))}
+          </div>
+        </div>
+        {free && (
+          <p className="settings-sub" style={{ margin: 0 }}>
+            {autoShift
+              ? 'Rate-limited? The router shifts to the next free model automatically.'
+              : 'Auto-shift is off — this model is tried alone.'}
+          </p>
+        )}
+      </Sheet>
     </div>
   );
 }

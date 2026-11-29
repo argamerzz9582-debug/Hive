@@ -94,7 +94,7 @@ export function App() {
         )}
       </main>
 
-      {!detailAgent && (
+      {!detailAgent && (tab === 'floor' || tab === 'team' || tab === 'board') && (
         <button
           type="button"
           className="fab"
