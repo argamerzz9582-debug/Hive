@@ -98,11 +98,26 @@ export interface Settings {
   season: 'none' | 'halloween';
   hiveName: string;
   onboarded: boolean;
+  /** Free routing: on a rate limit, shift to the next model/provider. */
+  autoShift: boolean;
 }
 
 /* ── Engines (same list as the desktop app) ────────────────────────────── */
 
 export const ENGINES: EngineInfo[] = [
+  {
+    id: 'free-route',
+    label: 'Free AI · anon',
+    ready: true,
+    models: [
+      'auto-free',
+      'free:pollinations',
+      'free:puter',
+      'free:aihorde',
+      'free:kilo',
+      'free:kepler'
+    ]
+  },
   { id: 'claude-code', label: 'Claude Code', ready: true, models: ['claude-sonnet-4.5', 'claude-opus-4.1', 'claude-haiku-4.5'] },
   { id: 'codex', label: 'Codex', ready: true, models: ['gpt-5.1-codex', 'gpt-5-codex'] },
   { id: 'gemini-cli', label: 'Gemini CLI', ready: true, models: ['gemini-3-flash', 'gemini-3-pro'] },
@@ -166,7 +181,7 @@ const defaults = (): AppState => ({
   activity: [],
   toasts: [],
   selectedId: null,
-  settings: { theme: 'light', season: 'none', hiveName: 'Dunder Mifflin', onboarded: false },
+  settings: { theme: 'light', season: 'none', hiveName: 'Dunder Mifflin', onboarded: false, autoShift: true },
   lineSeq: 0,
   setSettings: () => {},
   select: () => {},

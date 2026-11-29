@@ -16,8 +16,8 @@ export interface PixelButtonProps {
   dataAttrs?: Record<`data-${string}`, string | undefined>;
 }
 
-const heightBySize: Record<Size, number> = { sm: 24, md: 32, lg: 40 };
-const padBySize: Record<Size, string> = { sm: '0 8px', md: '0 12px', lg: '0 16px' };
+const heightBySize: Record<Size, number> = { sm: 30, md: 40, lg: 48 };
+const padBySize: Record<Size, string> = { sm: '0 10px', md: '0 14px', lg: '0 18px' };
 
 export function PixelButton({
   variant = 'primary',
