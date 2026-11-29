@@ -1,0 +1,27 @@
+# Dependencies / build
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Reference clones (analysis only — not part of this app)
+rea/
+munder-difflin/
+
+# REA raw analysis output (129MB) — summary lives in docs/
+rea-analysis.json
+rea-analysis.err
+
+# Capacitor / Android build outputs (the generated android/ tree is committed,
+# but its build artifacts are not)
+android/app/build/
+android/.gradle/
+android/build/
+android/capacitor-*.json
+*.apk
+*.aab
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/
+*.log
