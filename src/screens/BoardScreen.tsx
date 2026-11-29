@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { PixelButton } from '@/components/PixelButton';
 import { SpritePortrait } from '@/components/SpritePortrait';
 import { useStore, type Task, type TaskStatus } from '@/store/store';
+import { getClient } from '@/api/sync';
 import { en } from '@/i18n/strings';
 
 type BoardTab = 'tasks' | 'ask' | 'activity';
@@ -27,8 +28,30 @@ export function BoardScreen() {
   const toast = useStore((s) => s.toast);
   const [newOpen, setNewOpen] = useState(false);
   const [title, setTitle] = useState('');
+  const [goal, setGoal] = useState('');
+  const [goalBusy, setGoalBusy] = useState(false);
+  const connStatus = useStore((s) => s.connStatus);
 
   const askCount = asks.length;
+  const online = connStatus === 'online' && getClient() !== null;
+
+  const submitGoal = () => {
+    const g = goal.trim();
+    if (!g || goalBusy) return;
+    setGoalBusy(true);
+    void getClient()!
+      .submitGoal(g)
+      .then((res) => {
+        toast(
+          `Michael planned ${res.tasks.length} task(s)` +
+            (res.unassigned.length ? ` · ${res.unassigned.length} unassigned` : ''),
+          'success'
+        );
+        setGoal('');
+      })
+      .catch((err) => toast((err as Error).message, 'warn'))
+      .finally(() => setGoalBusy(false));
+  };
 
   const submitTask = () => {
     const t = title.trim();
@@ -77,6 +100,24 @@ export function BoardScreen() {
           />
           <PixelButton size="md" onClick={submitTask} disabled={!title.trim()}>
             ADD
+          </PixelButton>
+        </div>
+      )}
+
+      {online && (
+        <div className="michael-bar">
+          <input
+            className="text-input"
+            value={goal}
+            placeholder="Give Michael a goal — he plans and assigns…"
+            onChange={(e) => setGoal(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') submitGoal();
+            }}
+            enterKeyHint="go"
+          />
+          <PixelButton size="md" onClick={submitGoal} disabled={goalBusy || !goal.trim()}>
+            {goalBusy ? '…' : 'PLAN'}
           </PixelButton>
         </div>
       )}

@@ -100,6 +100,24 @@ export interface Settings {
   onboarded: boolean;
   /** Free routing: on a rate limit, shift to the next model/provider. */
   autoShift: boolean;
+  /** Hybrid mode: connect to a self-hosted HIVE execution server. */
+  connection: { mode: 'local' | 'connected'; url: string; token: string };
+}
+
+/** Write-through hooks registered by src/api/sync.ts while connected. */
+export interface RemoteHooks {
+  hire:
+    | ((
+        a: Omit<Agent, 'id' | 'createdAt' | 'tokens' | 'terminal' | 'status' | 'action' | 'station'>,
+        idOverride?: string
+      ) => string | Promise<string>)
+    | null;
+  createTask:
+    | ((t: Pick<Task, 'title' | 'description' | 'assignee' | 'priority'>) => void)
+    | null;
+  patchTask: ((id: string, patch: Partial<Task>) => void) | null;
+  patchAgent: ((id: string, patch: Partial<Agent>) => void) | null;
+  addMemory: ((m: Omit<MemoryEntry, 'id' | 'updatedAt'>) => void) | null;
 }
 
 /* ── Engines (same list as the desktop app) ────────────────────────────── */
@@ -151,11 +169,20 @@ export interface AppState {
   selectedId: string | null;
   settings: Settings;
   lineSeq: number;
+  /** Server connection runtime state (not persisted). */
+  connStatus: 'offline' | 'connecting' | 'online';
+  connError?: string;
+  /** Write-through hooks — non-null only while connected. */
+  remote: RemoteHooks;
 
   // actions
   setSettings: (patch: Partial<Settings>) => void;
+  setConnState: (status: AppState['connStatus'], error?: string) => void;
   select: (id: string | null) => void;
-  hire: (a: Omit<Agent, 'id' | 'createdAt' | 'tokens' | 'terminal' | 'status' | 'action' | 'station'>) => string;
+  hire: (
+    a: Omit<Agent, 'id' | 'createdAt' | 'tokens' | 'terminal' | 'status' | 'action' | 'station'>,
+    idOverride?: string
+  ) => string;
   fire: (id: string) => void;
   patchAgent: (id: string, patch: Partial<Agent>) => void;
   pushLine: (id: string, line: Omit<TermLine, 'id' | 'ts'>) => void;
@@ -181,9 +208,20 @@ const defaults = (): AppState => ({
   activity: [],
   toasts: [],
   selectedId: null,
-  settings: { theme: 'light', season: 'none', hiveName: 'Dunder Mifflin', onboarded: false, autoShift: true },
+  settings: {
+    theme: 'light',
+    season: 'none',
+    hiveName: 'Dunder Mifflin',
+    onboarded: false,
+    autoShift: true,
+    connection: { mode: 'local', url: 'http://localhost:8787', token: '' }
+  },
   lineSeq: 0,
+  connStatus: 'offline',
+  connError: undefined,
+  remote: { hire: null, createTask: null, patchTask: null, patchAgent: null, addMemory: null },
   setSettings: () => {},
+  setConnState: () => {},
   select: () => {},
   hire: () => '',
   fire: () => {},
@@ -208,10 +246,12 @@ export const useStore = create<AppState>((set, get) => ({
 
   setSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
 
+  setConnState: (status, error) => set({ connStatus: status, connError: error }),
+
   select: (id) => set({ selectedId: id }),
 
-  hire: (a) => {
-    const id = uid('agent');
+  hire: (a, idOverride) => {
+    const id = idOverride ?? uid('agent');
     const agent: Agent = {
       ...a,
       id,
@@ -244,6 +284,9 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   patchAgent: (id, patch) => {
+    if (get().remote.patchAgent && patch.model) {
+      get().remote.patchAgent!(id, patch);
+    }
     set((s) => ({ agents: s.agents.map((a) => (a.id === id ? { ...a, ...patch } : a)) }));
     persistSoon();
   },
@@ -269,6 +312,11 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   addTask: (t) => {
+    // Connected mode: the server ledger is authoritative — no local twin.
+    if (get().remote.createTask) {
+      get().remote.createTask!(t);
+      return;
+    }
     const task: Task = {
       ...t,
       id: uid('task'),
@@ -281,6 +329,10 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   patchTask: (id, patch) => {
+    // Write-through to the server when connected; optimistic local update.
+    if (get().remote.patchTask && (patch.status || patch.assignee !== undefined)) {
+      get().remote.patchTask!(id, patch);
+    }
     set((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)) }));
     persistSoon();
   },
@@ -317,6 +369,10 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   addMemory: (m) => {
+    if (get().remote.addMemory) {
+      get().remote.addMemory!(m);
+      return;
+    }
     const entry: MemoryEntry = { ...m, id: uid('mem'), updatedAt: Date.now() };
     set((s) => ({ memory: [entry, ...s.memory].slice(0, 200) }));
     persistSoon();

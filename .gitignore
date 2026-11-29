@@ -25,3 +25,6 @@ android/capacitor-*.json
 .idea/
 .vscode/
 *.log
+
+# Server runtime data (SQLite + per-agent workspaces)
+hive-data/

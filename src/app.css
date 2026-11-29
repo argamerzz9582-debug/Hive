@@ -723,6 +723,14 @@
 
 /* ── Board ────────────────────────────────────────────────────────────── */
 
+/* Michael goal bar (connected mode) */
+.michael-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
 .new-task-row {
   display: flex;
   gap: 8px;
@@ -1142,6 +1150,31 @@
   gap: 10px;
   padding: 9px 0;
   box-shadow: inset 0 -1px 0 var(--cth-ink-100);
+}
+
+/* Server connection chip in the app bar */
+.srv-chip {
+  font-family: var(--cth-font-display);
+  font-size: 7px;
+  padding: 4px 6px;
+  box-shadow: inset 0 0 0 1px var(--cth-ink-300);
+  color: var(--cth-ink-700);
+  background: var(--cth-cream-200);
+}
+
+.srv-chip.online {
+  background: var(--cth-mint);
+  color: var(--cth-ink);
+}
+
+.srv-chip.connecting {
+  background: var(--cth-lemon);
+  color: var(--cth-ink);
+}
+
+.srv-chip.offline {
+  background: var(--cth-coral);
+  color: #fff;
 }
 
 .about-actions {

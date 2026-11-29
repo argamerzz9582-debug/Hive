@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '@/store/store';
 import { startSimulation, stopSimulation } from '@/store/simulation';
+import { autoConnect } from '@/api/sync';
 import { setSeason } from '@/design/season';
 import { BottomNav, type TabKey } from '@/components/BottomNav';
 import { ToastHost } from '@/components/ToastHost';
@@ -22,6 +23,7 @@ export function App() {
   const agents = useStore((s) => s.agents);
   const asks = useStore((s) => s.asks);
   const selectedId = useStore((s) => s.selectedId);
+  const connStatus = useStore((s) => s.connStatus);
 
   const [tab, setTab] = useState<TabKey>('floor');
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -31,6 +33,11 @@ export function App() {
   useEffect(() => {
     hydrate();
   }, [hydrate]);
+
+  // Reconnect to the self-hosted server if the user left it enabled.
+  useEffect(() => {
+    autoConnect();
+  }, []);
 
   // Theme (light/dark) rides on <html> exactly like the desktop app.
   useEffect(() => {
@@ -73,6 +80,15 @@ export function App() {
           </div>
         </div>
         <div className="app-bar-status">
+          {settings.connection?.mode === 'connected' && (
+            <span
+              className={`srv-chip ${connStatus}`}
+              title={`server ${connStatus}`}
+              aria-label={`server ${connStatus}`}
+            >
+              {connStatus === 'online' ? 'SRV' : connStatus === 'connecting' ? '…' : 'OFF'}
+            </span>
+          )}
           <span className="pulse-dot" aria-hidden />
           {agents.filter((a) => a.status === 'working').length} working
         </div>

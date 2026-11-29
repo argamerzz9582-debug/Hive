@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { SpritePortrait } from '@/components/SpritePortrait';
 import { PixelBadge } from '@/components/PixelBadge';
 import { PixelButton } from '@/components/PixelButton';
@@ -6,6 +6,7 @@ import { Sheet } from '@/components/Sheet';
 import { TerminalView } from '@/components/TerminalView';
 import { useStore, ENGINES, type Agent } from '@/store/store';
 import { isFreeAgent, modelLabel, routeIntoTerminal, buildMessages } from '@/ai/freeAgent';
+import { getClient } from '@/api/sync';
 import { en } from '@/i18n/strings';
 
 type DetailTab = 'terminal' | 'activity';
@@ -29,9 +30,25 @@ export function AgentDetailScreen({
   const activity = useStore((s) => s.activity);
   const toast = useStore((s) => s.toast);
   const autoShift = useStore((s) => s.settings.autoShift);
+  const connStatus = useStore((s) => s.connStatus);
+  const [verifiedModels, setVerifiedModels] = useState<string[] | null>(null);
 
   const free = isFreeAgent(agent);
   const engine = ENGINES.find((e) => e.id === agent.engine);
+  const online = connStatus === 'online' && getClient() !== null;
+
+  // Verified model options come from the server (never a static list).
+  useEffect(() => {
+    if (!modelOpen || !online || verifiedModels !== null) return;
+    const c = getClient();
+    if (!c) return;
+    c.providers()
+      .then((r) => {
+        const ids = r.providers.filter((p) => p.routable).map((p) => p.id);
+        setVerifiedModels(['auto', ...ids]);
+      })
+      .catch(() => setVerifiedModels(['auto']));
+  }, [modelOpen, online, verifiedModels]);
 
   const send = () => {
     const text = draft.trim();
@@ -39,6 +56,36 @@ export function AgentDetailScreen({
     pushLine(agent.id, { text: `› ${text}`, kind: 'cmd' });
     setDraft('');
     patchAgent(agent.id, { status: 'thinking', action: 'reading your message', station: 'board' });
+
+    // Connected mode: the server runs the real bounded agent turn; WS steps
+    // stream into this terminal while the request is in flight.
+    if (online) {
+      const client = getClient()!;
+      setBusy(true);
+      pushLine(agent.id, { text: '→ routed via HIVE server…', kind: 'sys' });
+      void (async () => {
+        try {
+          const { outcome } = await client.runAgent(agent.id, { message: text });
+          const routeNote = outcome.route
+            ? ` · ${outcome.route.providerId}/${outcome.route.model} (${outcome.route.latencyMs}ms)`
+            : '';
+          if (outcome.status === 'completed') {
+            pushLine(agent.id, { text: `✓ ${outcome.reason}${routeNote}`, kind: 'sys' });
+          } else if (outcome.status === 'no_task') {
+            pushLine(agent.id, { text: `· ${outcome.reason}`, kind: 'sys' });
+          } else if (outcome.status === 'cancelled') {
+            pushLine(agent.id, { text: `■ ${outcome.reason}`, kind: 'sys' });
+          } else {
+            pushLine(agent.id, { text: `! ${outcome.reason}`, kind: 'err' });
+          }
+        } catch (err) {
+          pushLine(agent.id, { text: `! server: ${(err as Error).message}`, kind: 'err' });
+        }
+        patchAgent(agent.id, { status: 'idle', action: 'at desk', station: 'desk' });
+        setBusy(false);
+      })();
+      return;
+    }
 
     if (free) {
       setBusy(true);
@@ -168,12 +215,24 @@ export function AgentDetailScreen({
               variant="secondary"
               size="sm"
               onClick={() => {
+                if (online) {
+                  // Stop cancels the server-side turn at the next step boundary.
+                  void getClient()!
+                    .stopAgent(agent.id)
+                    .then(() => {
+                      pushLine(agent.id, { text: '$ stop (server)', kind: 'cmd' });
+                      toast(`${agent.name} stopped`, 'info');
+                      patchAgent(agent.id, { status: 'idle', action: 'clocked out', station: 'desk' });
+                    })
+                    .catch((err) => toast((err as Error).message, 'warn'));
+                  return;
+                }
                 patchAgent(agent.id, { status: 'idle', action: 'restarted', station: 'desk' });
                 pushLine(agent.id, { text: '$ restart', kind: 'cmd' });
                 toast(`${agent.name} restarted`, 'info');
               }}
             >
-              {en.agent.restart}
+              {online ? 'STOP' : en.agent.restart}
             </PixelButton>
             <PixelButton
               variant="destructive"
@@ -216,17 +275,28 @@ export function AgentDetailScreen({
         <div className="form-field">
           <label className="form-label">MODEL</label>
           <div className="chip-grid">
-            {(engine?.models ?? [agent.model]).map((m) => (
+            {(online
+              ? (verifiedModels ?? ['auto'])
+              : engine?.models ?? [agent.model]
+            ).map((m) => (
               <button
                 key={m}
                 type="button"
                 className={`chip-btn${agent.model === m ? ' on' : ''}`}
                 onClick={() => pickModel(m)}
               >
-                {modelLabel(m)}
+                {online ? (m === 'auto' ? 'auto · best verified' : `${m} (verified)`) : modelLabel(m)}
               </button>
             ))}
           </div>
+          {online && verifiedModels === null && (
+            <p className="free-hint">loading verified models…</p>
+          )}
+          {online && verifiedModels !== null && (
+            <p className="free-hint">
+              Server rejects any model outside the VERIFIED_TIER_A pool.
+            </p>
+          )}
         </div>
         {free && (
           <p className="settings-sub" style={{ margin: 0 }}>

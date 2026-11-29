@@ -18,12 +18,15 @@ export function AddAgentSheet({
 }) {
   const hire = useStore((s) => s.hire);
   const agents = useStore((s) => s.agents);
+  const connStatus = useStore((s) => s.connStatus);
+  const toast = useStore((s) => s.toast);
 
   const [name, setName] = useState('');
   const [role, setRole] = useState<string>(en.addAgent.roles[0]);
   const [engineId, setEngineId] = useState('claude-code');
   const [model, setModel] = useState(ENGINES[0].models[0]);
   const [character, setCharacter] = useState<OfficeCharacterName | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const engine = ENGINES.find((e) => e.id === engineId) ?? ENGINES[0];
 
@@ -34,20 +37,36 @@ export function AddAgentSheet({
   const freeCast = OFFICE_CAST.filter((c) => !usedCharacters.has(c.name));
   const face = character ?? freeCast[0]?.name ?? OFFICE_CAST[0].name;
 
-  const submit = () => {
+  const submit = async () => {
+    if (busy) return;
     const finalName = name.trim() || (freeCast[0]?.displayName ?? 'Agent');
     const seat = agents.length;
-    hire({
+    const payload = {
       name: finalName,
       role,
       engine: engine.id,
       model,
       character: face,
       seat
-    });
-    setName('');
-    setCharacter(null);
-    onClose();
+    };
+    setBusy(true);
+    try {
+      const remote = useStore.getState().remote;
+      if (connStatus === 'online' && remote.hire) {
+        // Server owns the agent registry — get its id, then mirror locally.
+        const serverId = await remote.hire(payload);
+        hire(payload, typeof serverId === 'string' ? serverId : undefined);
+      } else {
+        hire(payload);
+      }
+      setName('');
+      setCharacter(null);
+      onClose();
+    } catch (err) {
+      toast((err as Error).message.replace('server: ', ''), 'warn');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -150,8 +169,8 @@ export function AddAgentSheet({
         <PixelButton variant="secondary" size="lg" onClick={onClose}>
           {en.addAgent.cancel}
         </PixelButton>
-        <PixelButton size="lg" onClick={submit} fullWidth>
-          {en.addAgent.hire}
+        <PixelButton size="lg" onClick={() => void submit()} fullWidth>
+          {busy ? '…' : en.addAgent.hire}
         </PixelButton>
       </div>
     </Sheet>

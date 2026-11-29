@@ -6,9 +6,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run typecheck && vite build",
     "preview": "vite preview --host 0.0.0.0 --port 4173",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p server/tsconfig.json",
+    "server": "node --disable-warning=ExperimentalWarning --import tsx server/src/index.ts",
+    "test": "node --disable-warning=ExperimentalWarning --import tsx --test server/test/*.test.ts",
     "cap:sync": "npm run build && cap sync android",
     "cap:open": "cap open android"
   },
@@ -16,17 +18,23 @@
     "@capacitor/android": "^6.2.4",
     "@capacitor/cli": "^6.2.4",
     "@capacitor/core": "^6.2.4",
+    "fastify": "^5.12.8",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "ws": "^8.23.1",
+    "zod": "^4.6.7",
     "zustand": "^4.5.5"
   },
   "devDependencies": {
     "@sparticuz/chromium": "^131.0.1",
+    "@types/node": "^26.6.11",
     "@types/react": "^18.3.11",
     "@types/react-dom": "^18.3.0",
+    "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^4.3.2",
     "puppeteer-core": "^23.11.1",
     "sharp": "^0.35.6",
+    "tsx": "^4.23.15",
     "typescript": "^5.6.3",
     "vite": "^5.4.10"
   }
