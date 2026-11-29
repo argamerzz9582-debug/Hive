@@ -1,10 +1,13 @@
 name: Android APK
 
-# Builds the debug APK on every push to main (and on demand).
-# The sandbox that authored this repo has no Android SDK; runners do.
+# Builds the debug APK on every push to main (and on demand). When a v* tag is
+# pushed, the same build also attaches the APK to a GitHub Release — the
+# sandbox that authored this repo cannot reach the artifact CDN, so the runner
+# publishes it directly.
 on:
   push:
     branches: [main]
+    tags: ['v*']
   workflow_dispatch:
 
 jobs:
@@ -57,3 +60,44 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+  release:
+    needs: build-apk
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: munder-difflin-android-apk
+          path: apk
+
+      - name: Attach APK to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -e
+          ASSET="MunderDifflin-${TAG}-android.apk"
+          mv apk/app-debug.apk "$ASSET"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET" --clobber
+          else
+            gh release create "$TAG" "$ASSET" \
+              --title "Munder Difflin ${TAG} — Android" \
+              --notes "$(cat <<'EOF'
+          Munder Difflin for Android — the office-of-agents app, rebuilt for the phone.
+
+          - Same concept, features and assets as the desktop app (floor, roster, Command Center, shared memory, 12 engines, procedural cast)
+          - Mobile-first UI: bottom navigation, bottom sheets, drag/pinch floor camera
+          - Installable PWA + Capacitor Android project
+
+          **Install:** download the APK, open it, allow "install from unknown sources" (debug-signed, sideload-ready).
+          EOF
+          )"
+          fi
+          echo "Release ready:"
+          gh release view "$TAG" --json assets -q '.assets[].name'
